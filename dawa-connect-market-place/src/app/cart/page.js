@@ -73,8 +73,10 @@ function AllCarts({ carts }) {
                 <p className="mt-1 text-2xl font-black text-blue-900">{formatPKR(cart.total)}</p>
               </div>
               <div className="text-right text-xs text-gray-500">
-                <p>{cart.deliveryFee ? `${formatPKR(cart.deliveryFee)} delivery` : "Free delivery"}</p>
-                <p className="mt-1">Delivery and processing included</p>
+                <p className={cart.deliveryAssessment && !cart.canCheckout ? "font-semibold text-amber-700" : ""}>
+                  {cart.deliveryAssessment && !cart.canCheckout ? cart.deliveryAssessment.deliveryMessage : cart.deliveryFee ? `${formatPKR(cart.deliveryFee)} delivery` : "Free delivery"}
+                </p>
+                <p className="mt-1">{cart.canCheckout ? "Delivery and processing included" : "Choose another destination to order"}</p>
               </div>
             </div>
             <Link href={`/cart?pharmacyId=${encodeURIComponent(cart.pharmacyId)}`} className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-blue-900 px-4 py-3 text-sm font-bold text-blue-900 transition hover:bg-blue-900 hover:text-white">
@@ -125,11 +127,15 @@ function PharmacyCart({ cart, updateQuantity, removeFromCart }) {
           <p className="mt-1 text-sm text-gray-500">Only products from {cart.pharmacyName} are included.</p>
           <dl className="mt-6 space-y-3 text-sm">
             <div className="flex justify-between text-gray-600"><dt>Subtotal ({cart.itemCount} items)</dt><dd>{formatPKR(cart.subtotal)}</dd></div>
-            <div className="flex justify-between text-gray-600"><dt>Delivery</dt><dd>{cart.deliveryFee ? formatPKR(cart.deliveryFee) : <span className="font-semibold text-teal-700">Free</span>}</dd></div>
+            <div className="flex justify-between gap-3 text-gray-600"><dt>Delivery</dt><dd className={cart.deliveryAssessment && !cart.canCheckout ? "text-right font-semibold text-amber-700" : ""}>{cart.deliveryAssessment && !cart.canCheckout ? cart.deliveryAssessment.deliveryMessage : cart.deliveryFee ? formatPKR(cart.deliveryFee) : <span className="font-semibold text-teal-700">Free</span>}</dd></div>
             <div className="flex justify-between text-gray-600"><dt>Processing</dt><dd>{formatPKR(cart.processingFee)}</dd></div>
           </dl>
           <div className="mt-5 flex items-end justify-between border-t border-gray-200 pt-5"><span className="font-bold text-gray-900">Total</span><span className="text-3xl font-black text-blue-900">{formatPKR(cart.total)}</span></div>
-          <Link href={`/checkout?pharmacyId=${encodeURIComponent(cart.pharmacyId)}`} className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-800 px-4 py-3.5 text-sm font-bold text-white hover:bg-blue-900">Checkout this cart <ChevronRight className="h-4 w-4" /></Link>
+          {cart.canCheckout ? (
+            <Link href={`/checkout?pharmacyId=${encodeURIComponent(cart.pharmacyId)}`} className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-800 px-4 py-3.5 text-sm font-bold text-white hover:bg-blue-900">Checkout this cart <ChevronRight className="h-4 w-4" /></Link>
+          ) : (
+            <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-center text-sm font-semibold text-amber-800">This cart cannot be delivered to the selected destination.</div>
+          )}
           <p className="mt-4 flex items-center justify-center gap-1.5 text-xs font-medium text-teal-700"><Lock className="h-3.5 w-3.5" /> Secure, separate pharmacy checkout</p>
         </aside>
       </div>

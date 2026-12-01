@@ -1,19 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { BadgeCheck, Camera, ImagePlus, MessageSquare, RefreshCw, Star, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import DeliveryZonesEditor from '../components/DeliveryZonesEditor';
+import { deliveryPricingPayload, deliveryZonesFromValue, deliveryZonesSummary } from '../utils/deliveryPricing.mjs';
 
 const readOnlyFieldStyle = { background: '#f8fafc', color: '#64748b', cursor: 'not-allowed' };
 const SUPPORTED_DELIVERY_TYPE = 'Self Delivery';
 
 function buildProfileSavePayload(form) {
+  const deliveryPricing = deliveryPricingPayload(form.deliveryZones);
   return {
     name: form.name ?? '',
     address: form.address ?? '',
     hours: form.hours ?? '',
     status: form.status ?? 'Open',
     logo: form.logo ?? '💊',
-    deliveryCharge: form.deliveryCharge ?? 0,
-    deliveryRadius: form.deliveryRadius ?? 10,
+    ...deliveryPricing,
     deliveryType: SUPPORTED_DELIVERY_TYPE
   };
 }
@@ -29,8 +31,9 @@ function profileToFormState(p) {
     hours: p.hours ?? '',
     status: p.status ?? 'Open',
     logo: p.logo ?? '💊',
+    deliveryZones: deliveryZonesFromValue(p.deliveryZones, p),
     deliveryCharge: p.deliveryCharge ?? 0,
-    deliveryRadius: p.deliveryRadius ?? 10,
+    deliveryRadius: p.deliveryRadius ?? p.serviceRadiusKm ?? 10,
     deliveryType: SUPPORTED_DELIVERY_TYPE,
     photos: p.photos ?? {},
     approvalStatus: p.approvalStatus ?? 'unapproved'
@@ -42,6 +45,7 @@ export function ProfilePage() {
   const [form, setForm] = useState(() => profileToFormState(pharmacyProfile));
   const [tab, setTab] = useState('general');
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [photoBusy, setPhotoBusy] = useState('');
 
   const resolvedApproval = String(
@@ -56,12 +60,17 @@ export function ProfilePage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    setSaveError('');
     setSaving(true);
     try {
       const result = await setPharmacyProfile(buildProfileSavePayload(form));
       if (result?.ok && result.data) {
         setForm(profileToFormState(result.data));
+      } else if (!result?.ok) {
+        setSaveError(result?.error || 'The pharmacy profile could not be saved.');
       }
+    } catch (error) {
+      setSaveError(error?.message || 'The pharmacy profile could not be saved.');
     } finally {
       setSaving(false);
     }
@@ -105,7 +114,7 @@ export function ProfilePage() {
               ['🕐', form.hours],
               ['✅', `Approval: ${resolvedApproval === 'approved' ? 'Approved' : resolvedApproval === 'suspended' ? 'Suspended' : 'Unapproved'}`],
               ['📋', `License: ${form.license}`],
-              ['🚚', `Delivery: PKR ${form.deliveryCharge} | ${form.deliveryRadius}km | ${SUPPORTED_DELIVERY_TYPE}`],
+              ['🚚', `Delivery: ${deliveryZonesSummary(form.deliveryZones)} | ${SUPPORTED_DELIVERY_TYPE}`],
             ].map(([icon, val], idx) => (
               <div key={`${icon}-${idx}`} style={{ display: 'flex', gap: 10, padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13, color: '#475569' }}>
                 <span>{icon}</span><span>{val}</span>
@@ -143,10 +152,7 @@ export function ProfilePage() {
               <div className="form-group"><label className="form-label">Logo Emoji</label><input className="form-control" value={form.logo} onChange={e => set('logo', e.target.value)} /></div>
             </>)}
             {tab === 'delivery' && (<>
-              <div className="form-row">
-                <div className="form-group"><label className="form-label">Delivery Charge (PKR)</label><input className="form-control" type="number" value={form.deliveryCharge} onChange={e => set('deliveryCharge', Number(e.target.value))} /></div>
-                <div className="form-group"><label className="form-label">Service Radius (km)</label><input className="form-control" type="number" value={form.deliveryRadius} onChange={e => set('deliveryRadius', Number(e.target.value))} /></div>
-              </div>
+              <DeliveryZonesEditor compact value={form.deliveryZones} onChange={(zones) => set('deliveryZones', zones)} />
               <div className="form-group">
                 <label className="form-label">Delivery Type</label>
                 <select className="form-control" value={SUPPORTED_DELIVERY_TYPE} disabled style={readOnlyFieldStyle}>
@@ -181,6 +187,7 @@ export function ProfilePage() {
                 })}
               </div>
             </>}
+            {saveError && <div className="alert alert-danger" style={{ marginTop: 12 }}>{saveError}</div>}
             {tab !== 'photos' && <button type="submit" className="btn btn-primary" style={{ marginTop: 8 }} disabled={saving}>{saving ? 'Saving…' : 'Save Changes'}</button>}
           </div>
         </form>

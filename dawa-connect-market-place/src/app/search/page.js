@@ -261,6 +261,12 @@ function SearchResultsGridInner() {
     pharmacyName: item.pharmacyName,
     timing: item.timing,
     deliveryCharge: item.deliveryCharge,
+    deliveryRadius: item.deliveryRadius,
+    deliveryZones: item.deliveryZones,
+    deliveryPricingVersion: item.deliveryPricingVersion,
+    pharmacyLatitude: item.pharmacyLatitude,
+    pharmacyLongitude: item.pharmacyLongitude,
+    pharmacyIsOpen: item.pharmacyIsOpen,
     deliveryType: item.deliveryType,
   });
 

@@ -40,6 +40,7 @@ export const AppProvider = ({ children }) => {
     hours: '8:00 AM - 10:00 PM',
     deliveryCharge: 50,
     deliveryRadius: 10,
+    deliveryZones: [{ upToKm: 10, deliveryFee: 50 }],
     status: 'Open',
     approvalStatus: 'unapproved',
     logo: '💊',

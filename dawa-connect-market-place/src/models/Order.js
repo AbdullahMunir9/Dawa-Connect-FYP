@@ -21,9 +21,18 @@ const OrderItemSchema = new mongoose.Schema({
   name: String,
   category: String,
   unit: String,
+  packSize: String,
   quantity: Number,
   price: Number,
   lineTotal: Number,
+}, { _id: false });
+
+const DeliveryPricingSchema = new mongoose.Schema({
+  version: { type: Number, default: 1 },
+  distanceKm: { type: Number, default: null },
+  zoneIndex: { type: Number, default: 0 },
+  upToKm: { type: Number, default: null },
+  deliveryFee: { type: Number, default: 0 },
 }, { _id: false });
 
 const FulfillmentSchema = new mongoose.Schema({
@@ -35,6 +44,7 @@ const FulfillmentSchema = new mongoose.Schema({
   subtotal: Number,
   tax: Number,
   deliveryFee: Number,
+  deliveryPricing: DeliveryPricingSchema,
   total: Number,
   updatedAt: Date,
 }, { _id: false });

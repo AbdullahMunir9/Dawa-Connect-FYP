@@ -6,7 +6,7 @@ import { ToastProvider } from "./context/ToastContext";
 import { BadgesProvider } from "./context/BadgesContext";
 import AppShell from "./components/layout/AppShell";
 import { Button, EmptyState } from "./components/ui/primitives";
-import { LoginPage, RegisterPage } from "./pages/AuthPages";
+import { ForgotPasswordPage, LoginPage, RegisterPage } from "./pages/AuthPages";
 import DashboardPage from "./pages/DashboardPage";
 import CustomersPage from "./pages/CustomersPage";
 import PharmaciesPage from "./pages/PharmaciesPage";
@@ -50,6 +50,7 @@ export default function App() {
             <Routes>
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route element={<RequireAuth />}>
                 <Route element={<AppShell />}>
                   <Route index element={<DashboardPage />} />

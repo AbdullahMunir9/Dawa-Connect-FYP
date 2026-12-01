@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { Eye, EyeOff, ShieldCheck, ClipboardCheck, MessageSquareWarning, ShoppingBag, ScrollText, CheckCircle2, AlertCircle } from "lucide-react";
+import { Eye, EyeOff, ShieldCheck, ClipboardCheck, MessageSquareWarning, ShoppingBag, ScrollText, CheckCircle2, AlertCircle, KeyRound } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { AdminAPI, errorMessage } from "../lib/api";
 import { Button, Field, Input } from "../components/ui/primitives";
@@ -112,9 +112,132 @@ export function LoginPage() {
         <Field label="Password" htmlFor="login-password">
           <PasswordInput id="login-password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
         </Field>
+        <div className="flex justify-end">
+          <Link to="/forgot-password" className="text-sm font-semibold text-brand-600 hover:underline">Forgot password?</Link>
+        </div>
         <Button type="submit" size="lg" className="w-full" loading={loading}>Sign in</Button>
-        <p className="text-center text-xs text-subtle">Forgot your password? Ask a super admin to reset your account.</p>
       </form>
+    </AuthLayout>
+  );
+}
+
+export function ForgotPasswordPage() {
+  const { admin } = useAuth();
+  const navigate = useNavigate();
+  const [stage, setStage] = useState("request");
+  const [email, setEmail] = useState("");
+  const [form, setForm] = useState({ otp: "", password: "", confirm: "" });
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const timer = window.setInterval(() => setCooldown((value) => Math.max(0, value - 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
+
+  if (admin) return <Navigate to="/" replace />;
+
+  const checks = [
+    { ok: form.password.length >= 8, label: "8+ characters" },
+    { ok: /[A-Z]/.test(form.password), label: "an uppercase letter" },
+    { ok: /[^A-Za-z0-9]/.test(form.password), label: "a special character" },
+  ];
+
+  async function requestCode(event) {
+    event?.preventDefault();
+    if (cooldown > 0 && stage === "reset") return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError("Enter a valid admin email address.");
+      return;
+    }
+    setLoading(true); setError(""); setMessage("");
+    try {
+      const data = await AdminAPI.forgotPassword(email.trim());
+      setEmail(email.trim().toLowerCase());
+      setStage("reset");
+      setMessage(data.message);
+      setCooldown(60);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function resetPassword(event) {
+    event.preventDefault();
+    setError(""); setMessage("");
+    if (!/^\d{6}$/.test(form.otp)) { setError("Enter the 6-digit code from your email."); return; }
+    if (!/^(?=.*[A-Z])(?=.*[^A-Za-z0-9]).{8,}$/.test(form.password)) {
+      setError("Password must be at least 8 characters and include an uppercase letter and a special character."); return;
+    }
+    if (form.password !== form.confirm) { setError("Passwords do not match."); return; }
+    setLoading(true);
+    try {
+      const data = await AdminAPI.resetPassword({ email, otp: form.otp, newPassword: form.password });
+      setMessage(data.message);
+      setStage("success");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (stage === "success") {
+    return (
+      <AuthLayout title="Password updated" subtitle="Your old admin sessions have been signed out." footer={<Link to="/login" className="font-semibold text-brand-600 hover:underline">Return to sign in</Link>}>
+        <div className="space-y-5">
+          <Notice tone="success">{message}</Notice>
+          <Button type="button" size="lg" className="w-full" onClick={() => navigate("/login", { replace: true })}>Sign in</Button>
+        </div>
+      </AuthLayout>
+    );
+  }
+
+  return (
+    <AuthLayout
+      title={stage === "request" ? "Reset your password" : "Check your email"}
+      subtitle={stage === "request" ? "Super admins and sub-admins can securely reset their own password." : `Enter the 6-digit code sent for ${email}. It expires in 5 minutes.`}
+      footer={<Link to="/login" className="font-semibold text-brand-600 hover:underline">Back to sign in</Link>}
+    >
+      {stage === "request" ? (
+        <form onSubmit={requestCode} className="space-y-4" noValidate>
+          {error && <Notice>{error}</Notice>}
+          <div className="mb-2 grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-950/50 dark:text-brand-300"><KeyRound className="h-5 w-5" /></div>
+          <Field label="Admin email address" htmlFor="reset-email">
+            <Input id="reset-email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="admin@dawaconnect.pk" />
+          </Field>
+          <Button type="submit" size="lg" className="w-full" loading={loading}>Send reset code</Button>
+        </form>
+      ) : (
+        <form onSubmit={resetPassword} className="space-y-4" noValidate>
+          {error && <Notice>{error}</Notice>}
+          {message && !error && <Notice tone="success">{message}</Notice>}
+          <Field label="6-digit reset code" htmlFor="reset-otp">
+            <Input id="reset-otp" type="text" inputMode="numeric" autoComplete="one-time-code" required maxLength={6} value={form.otp} onChange={(event) => setForm((value) => ({ ...value, otp: event.target.value.replace(/\D/g, "").slice(0, 6) }))} placeholder="000000" />
+          </Field>
+          <Field label="New password" htmlFor="reset-password">
+            <PasswordInput id="reset-password" value={form.password} onChange={(event) => setForm((value) => ({ ...value, password: event.target.value }))} autoComplete="new-password" />
+            <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+              {checks.map((check) => <li key={check.label} className={cn("inline-flex items-center gap-1", check.ok ? "text-emerald-600" : "text-subtle")}><CheckCircle2 className="h-3 w-3" />{check.label}</li>)}
+            </ul>
+          </Field>
+          <Field label="Confirm new password" htmlFor="reset-confirm">
+            <PasswordInput id="reset-confirm" value={form.confirm} onChange={(event) => setForm((value) => ({ ...value, confirm: event.target.value }))} autoComplete="new-password" />
+          </Field>
+          <Button type="submit" size="lg" className="w-full" loading={loading}>Reset password</Button>
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <button type="button" className="font-semibold text-brand-600 hover:underline" onClick={() => { setStage("request"); setError(""); setMessage(""); }}>Use another email</button>
+            <button type="button" disabled={loading || cooldown > 0} className="font-semibold text-brand-600 hover:underline disabled:cursor-not-allowed disabled:text-subtle disabled:no-underline" onClick={requestCode}>
+              {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
+            </button>
+          </div>
+        </form>
+      )}
     </AuthLayout>
   );
 }

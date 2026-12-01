@@ -387,6 +387,16 @@ tbody tr:last-child td { border-bottom: none; }
   .registration-actions { flex-direction: column-reverse; }
   .registration-actions .btn { width: 100%; justify-content: center; }
   .registration-card-otp { padding: 30px 20px; }
+  .delivery-zones-header { flex-direction: column; }
+  .delivery-zones-header .btn { width: 100%; justify-content: center; }
+  .delivery-zone-row { grid-template-columns: 1fr 1fr !important; }
+  .delivery-zone-row > :first-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 520px) {
+  .delivery-zone-row { grid-template-columns: 1fr 42px !important; }
+  .delivery-zone-row .form-group { grid-column: 1 / -1; }
+  .delivery-zone-row > button { grid-column: 2; grid-row: 1; }
 }
 /* Review analytics stays readable when the desktop window is resized. */
 .reviews-summary-grid {

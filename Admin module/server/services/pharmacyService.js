@@ -7,6 +7,7 @@ import { insertInventoryMovement } from './inventoryMovement.js';
 import { prepareInventoryProduct, validateResolvedProductCatalogs } from './medicineCatalogCore.js';
 import { findCatalogMedicine, searchMedicineCatalog } from './medicineCatalogService.js';
 import { applyResolutionAction, complaintView, normalizeComplaintMessages, reopenForConversation } from './complaintWorkflow.js';
+import { deliveryPricingFields } from './deliveryPricingCore.js';
 
 const { ObjectId } = mongoose.Types;
 const MARKETPLACE_DB_NAME = process.env.MARKETPLACE_DB_NAME || 'MarketPlace';
@@ -250,13 +251,15 @@ function consumeConfirmedLocation(payload) {
 async function seedInitialData(db, ownerId, payload, session = null) {
   const now = new Date();
   const coordinates = normalizedCoordinates(payload);
+  const pricing = deliveryPricingFields(payload.deliveryZones, payload);
   await db.collection('profiles').updateOne(
     { ownerId },
     { $set: {
       ownerId, name: payload.pharmacyName, address: payload.addressLine1, phone: payload.phone,
       email: payload.email, license: payload.licenseNumber,
       hours: `${payload.openingTime || '08:00'} - ${payload.closingTime || '22:00'}`,
-      deliveryCharge: Number(payload.deliveryCharge || 50), deliveryRadius: Number(payload.serviceRadiusKm || 10),
+      deliveryCharge: pricing.deliveryCharge, deliveryRadius: pricing.deliveryRadius,
+      deliveryZones: pricing.deliveryZones, deliveryPricingVersion: pricing.deliveryPricingVersion,
       ...coordinates, status: 'Open', approvalStatus: 'unapproved', logo: '💊', photos: {}, deliveryType: 'Self Delivery',
       createdAt: now, updatedAt: now,
     } },
@@ -368,9 +371,14 @@ async function prepareRegistration(db, rawPayload) {
   if (!String(payload.licenseNumber || '').trim()) throw new Error('Drug license number is required.');
   const passwordHash = await bcrypt.hash(payload.password, 12);
   const coordinates = normalizedCoordinates(payload);
+  const pricing = deliveryPricingFields(payload.deliveryZones, payload);
   const registration = {
     ...cleanObject(payload, ['password', 'confirmPassword', 'locationConfirmation']), ...coordinates,
     email, phone, phoneNormalized: phone,
+    deliveryZones: pricing.deliveryZones,
+    deliveryPricingVersion: pricing.deliveryPricingVersion,
+    deliveryCharge: pricing.deliveryCharge,
+    serviceRadiusKm: pricing.serviceRadiusKm,
   };
   return { registration, passwordHash };
 }
@@ -904,10 +912,12 @@ export async function getProfile(ownerId) {
   let profile = await findProfile(db, ownerId);
   if (!profile) {
     const now = new Date();
+    const pricing = deliveryPricingFields(user.deliveryZones, user);
     profile = {
       ownerId, name: user.pharmacyName || 'My Pharmacy', address: user.addressLine1 || '', phone: user.phone || '',
       email: user.email || '', license: user.licenseNumber || '', hours: `${user.openingTime || '08:00'} - ${user.closingTime || '22:00'}`,
-      deliveryCharge: Number(user.deliveryCharge || 50), deliveryRadius: Number(user.serviceRadiusKm || 10),
+      deliveryCharge: pricing.deliveryCharge, deliveryRadius: pricing.deliveryRadius,
+      deliveryZones: pricing.deliveryZones, deliveryPricingVersion: pricing.deliveryPricingVersion,
       status: 'Open', approvalStatus, logo: '💊', deliveryType: 'Self Delivery',
       latitude: user.latitude, longitude: user.longitude, location: user.location, photos: {}, createdAt: now, updatedAt: now,
     };
@@ -917,8 +927,14 @@ export async function getProfile(ownerId) {
     await db.collection('profiles').updateOne({ _id: profile._id }, { $set: { approvalStatus, updatedAt: new Date() } });
     profile.approvalStatus = approvalStatus;
   }
+  const pricing = deliveryPricingFields(profile.deliveryZones, profile);
   return {
-    ...mapDoc(profile), deliveryType: 'Self Delivery', approvalStatus, accountStatus: String(user.status || '').toLowerCase(),
+    ...mapDoc(profile),
+    deliveryCharge: pricing.deliveryCharge,
+    deliveryRadius: pricing.deliveryRadius,
+    deliveryZones: pricing.deliveryZones,
+    deliveryPricingVersion: pricing.deliveryPricingVersion,
+    deliveryType: 'Self Delivery', approvalStatus, accountStatus: String(user.status || '').toLowerCase(),
     rejectionReason: user.rejectionReason || '', suspensionReason: user.suspensionReason || '',
   };
 }
@@ -926,11 +942,28 @@ export async function getProfile(ownerId) {
 export async function updateProfile(ownerId, changes) {
   const db = await pharmacyDatabase();
   const existing = await getProfile(ownerId);
-  const allowed = ['name', 'address', 'hours', 'status', 'logo', 'deliveryCharge', 'deliveryRadius'];
+  const allowed = ['name', 'address', 'hours', 'status', 'logo'];
   const patch = {};
   for (const key of allowed) {
     if (!Object.hasOwn(changes || {}, key)) continue;
-    patch[key] = ['deliveryCharge', 'deliveryRadius'].includes(key) ? Number(changes[key]) : String(changes[key] ?? '').trim();
+    patch[key] = String(changes[key] ?? '').trim();
+  }
+  if (Object.hasOwn(changes || {}, 'deliveryZones')) {
+    const pricing = deliveryPricingFields(changes.deliveryZones, existing);
+    patch.deliveryZones = pricing.deliveryZones;
+    patch.deliveryPricingVersion = pricing.deliveryPricingVersion;
+    patch.deliveryCharge = pricing.deliveryCharge;
+    patch.deliveryRadius = pricing.deliveryRadius;
+  } else if (Object.hasOwn(changes || {}, 'deliveryCharge') || Object.hasOwn(changes || {}, 'deliveryRadius')) {
+    // Compatibility for older installed desktop builds that still submit one radius and one fee.
+    const pricing = deliveryPricingFields(null, {
+      deliveryCharge: Object.hasOwn(changes || {}, 'deliveryCharge') ? changes.deliveryCharge : existing.deliveryCharge,
+      deliveryRadius: Object.hasOwn(changes || {}, 'deliveryRadius') ? changes.deliveryRadius : existing.deliveryRadius,
+    });
+    patch.deliveryZones = pricing.deliveryZones;
+    patch.deliveryPricingVersion = pricing.deliveryPricingVersion;
+    patch.deliveryCharge = pricing.deliveryCharge;
+    patch.deliveryRadius = pricing.deliveryRadius;
   }
   patch.deliveryType = 'Self Delivery';
   patch.updatedAt = new Date();
@@ -940,6 +973,10 @@ export async function updateProfile(ownerId, changes) {
   if (Object.hasOwn(patch, 'address')) userPatch.addressLine1 = patch.address;
   if (Object.hasOwn(patch, 'deliveryCharge')) userPatch.deliveryCharge = patch.deliveryCharge;
   if (Object.hasOwn(patch, 'deliveryRadius')) userPatch.serviceRadiusKm = patch.deliveryRadius;
+  if (Object.hasOwn(patch, 'deliveryZones')) {
+    userPatch.deliveryZones = patch.deliveryZones;
+    userPatch.deliveryPricingVersion = patch.deliveryPricingVersion;
+  }
   if (Object.hasOwn(patch, 'hours')) {
     const parts = patch.hours.split(/\s*-\s*/);
     if (parts.length >= 2) { userPatch.openingTime = parts[0]; userPatch.closingTime = parts.at(-1); }

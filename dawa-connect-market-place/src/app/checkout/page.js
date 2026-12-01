@@ -69,6 +69,7 @@ function CheckoutContent() {
   const [checkoutError, setCheckoutError] = useState("");
   const [savedLocationError, setSavedLocationError] = useState("");
   const [savingSavedLocation, setSavingSavedLocation] = useState(false);
+  const [deliveryQuote, setDeliveryQuote] = useState({ status: "idle", fee: null, message: "" });
 
   useEffect(() => {
     const location = readDeliveryLocation();
@@ -123,8 +124,10 @@ function CheckoutContent() {
 
   const subtotal = selectedCart?.subtotal || 0;
   const processingFee = selectedCart?.processingFee || 0;
-  const deliveryFee = selectedCart?.deliveryFee || 0;
-  const total = subtotal + processingFee + deliveryFee;
+  const deliveryFee = deliveryQuote.status === "ready" ? Number(deliveryQuote.fee || 0) : 0;
+  const total = deliveryQuote.status === "ready"
+    ? subtotal + processingFee + deliveryFee
+    : null;
   const selectedAddress = addresses.find((address) => String(address._id) === String(selectedAddressId));
   const usingSavedAddress = Boolean(user && addressMode === "saved");
   const manualAddressValid = ["fullName", "phone", "line1", "city"].every(
@@ -133,6 +136,38 @@ function CheckoutContent() {
   const checkoutAddress = usingSavedAddress ? selectedAddress : manualAddress;
   const checkoutAddressHasCoordinates = hasCoordinates(checkoutAddress);
   const manualLocationValue = addressLocationValue(manualAddress);
+
+  useEffect(() => {
+    if (!selectedCart?.pharmacyId || !checkoutAddressHasCoordinates) {
+      setDeliveryQuote({ status: "idle", fee: null, message: "" });
+      return undefined;
+    }
+    const controller = new AbortController();
+    setDeliveryQuote({ status: "loading", fee: null, message: "Checking this pharmacy's delivery zone…" });
+    fetch("/api/delivery/quote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        pharmacyId: selectedCart.pharmacyId,
+        latitude: checkoutAddress.latitude,
+        longitude: checkoutAddress.longitude,
+      }),
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || "Delivery availability could not be checked.");
+        if (!data.quote?.canDeliver) {
+          setDeliveryQuote({ status: "unavailable", fee: null, message: data.quote?.deliveryMessage || "This pharmacy cannot deliver here." });
+          return;
+        }
+        setDeliveryQuote({ status: "ready", fee: data.quote.deliveryFee, message: data.quote.deliveryMessage || "Delivers here" });
+      })
+      .catch((error) => {
+        if (error.name !== "AbortError") setDeliveryQuote({ status: "error", fee: null, message: error.message });
+      });
+    return () => controller.abort();
+  }, [selectedCart?.pharmacyId, checkoutAddress?.latitude, checkoutAddress?.longitude, checkoutAddressHasCoordinates]);
 
   const updateManualAddress = (field, value) => {
     setManualAddress((current) => ({
@@ -195,6 +230,10 @@ function CheckoutContent() {
     }
     if (!checkoutAddressHasCoordinates) {
       setCheckoutError("Search and select the delivery address so we can confirm that this pharmacy delivers there. The destination can be in another city from your current location.");
+      return;
+    }
+    if (deliveryQuote.status !== "ready") {
+      setCheckoutError(deliveryQuote.message || "Wait for the delivery-zone check to finish.");
       return;
     }
     setPlacingOrder(true);
@@ -489,7 +528,9 @@ function CheckoutContent() {
               </div>
               <div className="flex justify-between items-center text-gray-600">
                 <span>Delivery Fee</span>
-                <span className="text-teal-600 font-medium">{deliveryFee === 0 ? "FREE" : formatPKR(deliveryFee)}</span>
+                <span className={`font-medium ${deliveryQuote.status === "unavailable" || deliveryQuote.status === "error" ? "text-red-600" : "text-teal-600"}`}>
+                  {deliveryQuote.status === "loading" ? "Calculating…" : deliveryQuote.status === "ready" ? (deliveryFee === 0 ? "FREE" : formatPKR(deliveryFee)) : "Select destination"}
+                </span>
               </div>
               <div className="flex justify-between items-center text-gray-600">
                 <span>Processing</span>
@@ -503,18 +544,21 @@ function CheckoutContent() {
               <span className="text-xl font-bold text-gray-900">Total</span>
               <div className="text-right">
                 <p className="text-xs text-gray-500 mb-1 uppercase tracking-wider">Estimated Total</p>
-                <p className="text-3xl font-bold text-blue-800">{formatPKR(total)}</p>
+                <p className="text-3xl font-bold text-blue-800">{total === null ? "—" : formatPKR(total)}</p>
               </div>
             </div>
 
             <button
               onClick={handlePlaceOrder}
-              disabled={placingOrder || authLoading || checkoutItems.length === 0 || !checkoutAddressHasCoordinates || (usingSavedAddress ? !selectedAddress : !manualAddressValid)}
+              disabled={placingOrder || authLoading || deliveryQuote.status !== "ready" || checkoutItems.length === 0 || !checkoutAddressHasCoordinates || (usingSavedAddress ? !selectedAddress : !manualAddressValid)}
               className="w-full bg-blue-800 text-white font-medium py-3 rounded-lg hover:bg-blue-900 transition-colors flex items-center justify-center gap-2 mb-4 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {placingOrder ? "Placing Order..." : "Confirm & Place Order"} <ChevronRight className="w-5 h-5" />
             </button>
             {checkoutError && <p className="text-sm text-red-600 text-center mb-3">{checkoutError}</p>}
+            {!checkoutError && checkoutAddressHasCoordinates && deliveryQuote.message && deliveryQuote.status !== "ready" && (
+              <p className={`text-sm text-center mb-3 ${deliveryQuote.status === "loading" ? "text-gray-500" : "text-red-600"}`}>{deliveryQuote.message}</p>
+            )}
 
             <p className="text-[10px] text-gray-500 text-center leading-relaxed mb-6 px-4">
               By placing your order, you agree to DawaConnect's <a href="#" className="underline">Terms of Clinical Service</a> and <a href="#" className="underline">Privacy Policy</a>.

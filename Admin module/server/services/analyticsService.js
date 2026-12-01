@@ -47,10 +47,10 @@ function analyticsOrderFilter(ownerId, firstMonth, lastMonth) {
 async function cityOpportunityAnalytics(db, ownerId, month) {
   const [user, profile] = await Promise.all([
     db.collection('users').findOne({ _id: new ObjectId(ownerId) }, {
-      projection: { city: 1, latitude: 1, longitude: 1, location: 1, serviceRadiusKm: 1 },
+      projection: { city: 1, latitude: 1, longitude: 1, location: 1, serviceRadiusKm: 1, deliveryZones: 1 },
     }),
     db.collection('profiles').findOne({ ownerId }, {
-      projection: { city: 1, latitude: 1, longitude: 1, location: 1, deliveryRadius: 1 },
+      projection: { city: 1, latitude: 1, longitude: 1, location: 1, deliveryRadius: 1, deliveryZones: 1 },
     }),
   ]);
   const city = String(profile?.city || user?.city || '').trim();
@@ -59,7 +59,12 @@ async function cityOpportunityAnalytics(db, ownerId, month) {
     city,
     latitude: profile?.latitude ?? user?.latitude ?? locationCoordinates?.[1],
     longitude: profile?.longitude ?? user?.longitude ?? locationCoordinates?.[0],
-    deliveryRadius: profile?.deliveryRadius ?? user?.serviceRadiusKm ?? 10,
+    deliveryRadius: profile?.deliveryZones?.at(-1)?.upToKm
+      ?? user?.deliveryZones?.at(-1)?.upToKm
+      ?? profile?.deliveryRadius
+      ?? user?.serviceRadiusKm
+      ?? 10,
+    deliveryZones: profile?.deliveryZones ?? user?.deliveryZones ?? [],
   };
   if (!city) return buildCityOpportunity({ pharmacy, orders: [] });
 

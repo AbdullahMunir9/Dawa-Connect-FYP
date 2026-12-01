@@ -15,6 +15,38 @@ export class CommerceError extends Error {
   }
 }
 
+export async function quotePharmacyDelivery({ pharmacyId, latitude, longitude } = {}) {
+  if (!mongoose.isValidObjectId(String(pharmacyId || ""))) {
+    throw new CommerceError("Select a valid pharmacy cart", 400, "INVALID_PHARMACY");
+  }
+  const destination = { latitude: Number(latitude), longitude: Number(longitude) };
+  if (!Number.isFinite(destination.latitude) || !Number.isFinite(destination.longitude)) {
+    throw new CommerceError("Select a precise delivery destination", 400, "DELIVERY_LOCATION_REQUIRED");
+  }
+  const { pharmacyDb } = await getCommerceDatabases();
+  const user = await pharmacyDb.collection("users").findOne({
+    _id: new mongoose.Types.ObjectId(String(pharmacyId)),
+    approvalStatus: { $regex: /^approved$/i },
+    status: { $not: { $regex: /^suspended$/i } },
+  });
+  if (!user) throw new CommerceError("This pharmacy is not available", 404, "PHARMACY_UNAVAILABLE");
+  const profile = await pharmacyDb.collection("profiles").findOne({ ownerId: String(pharmacyId) });
+  const assessment = assessPharmacyDelivery({
+    latitude: profile?.latitude ?? user.latitude,
+    longitude: profile?.longitude ?? user.longitude,
+    deliveryRadius: profile?.deliveryRadius ?? user.serviceRadiusKm,
+    deliveryZones: profile?.deliveryZones ?? user.deliveryZones,
+    deliveryCharge: profile?.deliveryCharge ?? user.deliveryCharge,
+    isOpen: String(profile?.status || "Open").toLowerCase() === "open",
+  }, destination);
+  return {
+    ...assessment,
+    pharmacyId: String(pharmacyId),
+    deliveryFee: assessment.canDeliver ? money(assessment.deliveryCharge) : null,
+    deliveryPricingVersion: Number(profile?.deliveryPricingVersion ?? user.deliveryPricingVersion ?? 1),
+  };
+}
+
 function money(value) {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
@@ -394,6 +426,7 @@ export async function createCommerceOrder({
       }
 
       const destination = { latitude: deliveryAddress.latitude, longitude: deliveryAddress.longitude };
+      const deliveryAssessments = new Map();
       const outsideDeliveryArea = pharmacyIds.find((id) => {
         const user = pharmacyUsers.find((pharmacy) => String(pharmacy._id) === id);
         const profile = profilesByOwner.get(id);
@@ -401,8 +434,11 @@ export async function createCommerceOrder({
           latitude: profile?.latitude ?? user?.latitude,
           longitude: profile?.longitude ?? user?.longitude,
           deliveryRadius: profile?.deliveryRadius ?? user?.serviceRadiusKm,
+          deliveryZones: profile?.deliveryZones ?? user?.deliveryZones,
+          deliveryCharge: profile?.deliveryCharge ?? user?.deliveryCharge,
           isOpen: true,
         }, destination);
+        deliveryAssessments.set(id, assessment);
         return !assessment.canDeliver;
       });
       if (outsideDeliveryArea) {
@@ -480,8 +516,16 @@ export async function createCommerceOrder({
       for (const [pharmacyId, group] of grouped) {
         const user = pharmacyUsersById.get(pharmacyId);
         const profile = profilesByOwner.get(pharmacyId);
+        const deliveryAssessment = deliveryAssessments.get(pharmacyId);
         const pharmacyName = profile?.name || user?.pharmacyName || "Registered Pharmacy";
-        const groupDeliveryFee = money(profile?.deliveryCharge ?? user?.deliveryCharge ?? 0);
+        const groupDeliveryFee = money(deliveryAssessment?.deliveryCharge ?? profile?.deliveryCharge ?? user?.deliveryCharge ?? 0);
+        const deliveryPricingSnapshot = {
+          version: Number(profile?.deliveryPricingVersion ?? user?.deliveryPricingVersion ?? 1),
+          distanceKm: deliveryAssessment?.distanceKm ?? null,
+          zoneIndex: deliveryAssessment?.matchedDeliveryZone?.zoneIndex ?? 0,
+          upToKm: deliveryAssessment?.matchedDeliveryZone?.upToKm ?? (profile?.deliveryRadius ?? user?.serviceRadiusKm ?? null),
+          deliveryFee: groupDeliveryFee,
+        };
         const fulfillmentTotal = money(group.subtotal + groupDeliveryFee);
         const pharmacyOrderId = `${orderId}-${String(sequence).padStart(2, "0")}`;
 
@@ -494,6 +538,7 @@ export async function createCommerceOrder({
           subtotal: group.subtotal,
           tax: 0,
           deliveryFee: groupDeliveryFee,
+          deliveryPricing: deliveryPricingSnapshot,
           total: fulfillmentTotal,
           updatedAt: now,
         });
@@ -510,6 +555,7 @@ export async function createCommerceOrder({
           subtotal: group.subtotal,
           tax: 0,
           deliveryFee: groupDeliveryFee,
+          deliveryPricing: deliveryPricingSnapshot,
           total: fulfillmentTotal,
           status: "Pending",
           date: now.toISOString().slice(0, 10),

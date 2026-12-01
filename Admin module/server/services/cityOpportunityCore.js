@@ -93,7 +93,10 @@ export function buildCityOpportunity({
     longitude: number(pharmacy?.longitude),
   };
   const city = String(pharmacy?.city || '').trim();
-  const currentRadiusKm = Math.min(50, Math.max(1, number(pharmacy?.deliveryRadius) || 10));
+  const outerDeliveryRadius = Array.isArray(pharmacy?.deliveryZones) && pharmacy.deliveryZones.length
+    ? pharmacy.deliveryZones.at(-1)?.upToKm
+    : pharmacy?.deliveryRadius;
+  const currentRadiusKm = Math.min(50, Math.max(1, number(outerDeliveryRadius) || 10));
   if (!city || geographicDistanceKm(origin, origin) === null) {
     return {
       status: 'missing_location', city, currentRadiusKm, analysisDays,

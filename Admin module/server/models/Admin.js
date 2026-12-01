@@ -9,6 +9,15 @@ const adminSchema = new mongoose.Schema({
   permissions: {
     manageMedicineCatalog: { type: Boolean, default: false },
   },
+  // Included in newly issued JWTs. Incrementing it invalidates every older
+  // session for only this admin without signing other administrators out.
+  tokenVersion: { type: Number, default: 0, select: false },
+  // Password-reset codes are never stored in plain text and are never exposed
+  // by ordinary admin queries.
+  resetOtpHash: { type: String, default: '', select: false },
+  resetOtpExpiresAt: { type: Date, default: null, select: false },
+  resetOtpAttempts: { type: Number, default: 0, select: false },
+  resetOtpCreatedAt: { type: Date, default: null, select: false },
 }, { timestamps: true });
 
 export default mongoose.model('Admin', adminSchema);

@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Camera, Check, CheckCircle2, Clock3, Eye, EyeOff, FileCheck2, ImagePlus, MailCheck, MapPin, ShieldCheck, Store, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import LocationPickerMap from '../components/LocationPickerMap';
+import DeliveryZonesEditor from '../components/DeliveryZonesEditor';
+import { deliveryPricingPayload, validateDeliveryZones } from '../utils/deliveryPricing.mjs';
 
 function normalizePhoneDigits(value) {
   return String(value || '').replace(/\D/g, '').slice(0, 11);
@@ -425,6 +427,7 @@ export function RegisterPage({ onBack }) {
     pharmacyName: '', ownerName: '', email: '', phone: '', password: '', confirmPassword: '',
     addressLine1: '', area: '', city: '', province: '', latitude: null, longitude: null, locationConfirmation: '',
     openingTime: '08:00', closingTime: '22:00', deliveryCharge: 50, serviceRadiusKm: 10,
+    deliveryZones: [{ upToKm: 10, deliveryFee: 50 }],
     licenseNumber: '', cnic: ''
   });
 
@@ -465,6 +468,8 @@ export function RegisterPage({ onBack }) {
     }
     if (form.cnic.replace(/\D/g, '').length !== 13) throw new Error('Owner CNIC must contain exactly 13 digits.');
     if (!form.licenseNumber.trim()) throw new Error('Please enter the drug license number.');
+    const deliveryValidation = validateDeliveryZones(form.deliveryZones);
+    if (!deliveryValidation.ok) throw new Error(deliveryValidation.error);
   };
 
   const pickRegistrationPhoto = async (slot) => {
@@ -501,8 +506,10 @@ export function RegisterPage({ onBack }) {
       if (step === 2) {
         validatePharmacyDetails();
         const { confirmPassword: _confirmPassword, ...payload } = form;
+        const deliveryPricing = deliveryPricingPayload(form.deliveryZones);
         const result = await register({
           ...payload,
+          ...deliveryPricing,
           email: form.email.trim(),
           phone: normalizePhoneDigits(form.phone),
         });
@@ -629,12 +636,11 @@ export function RegisterPage({ onBack }) {
 
               <section className="registration-detail-section">
                 <RegistrationSectionHeading icon={Clock3} title="Hours and delivery" description="Set the usual operating hours and local delivery coverage." />
-                <div className="registration-form-grid registration-form-grid-4">
+                <div className="registration-form-grid">
                   <div className="form-group"><label className="form-label">Opening Time</label><input className="form-control" type="time" value={form.openingTime} onChange={(event) => set('openingTime', event.target.value)} /></div>
                   <div className="form-group"><label className="form-label">Closing Time</label><input className="form-control" type="time" value={form.closingTime} onChange={(event) => set('closingTime', event.target.value)} /></div>
-                  <div className="form-group"><label className="form-label">Delivery Charge (PKR)</label><input className="form-control" type="number" min="0" value={form.deliveryCharge} onChange={(event) => set('deliveryCharge', Number(event.target.value))} /></div>
-                  <div className="form-group"><label className="form-label">Service Radius (km)</label><input className="form-control" type="number" min="1" max="100" value={form.serviceRadiusKm} onChange={(event) => set('serviceRadiusKm', Number(event.target.value))} /></div>
                 </div>
+                <DeliveryZonesEditor value={form.deliveryZones} onChange={(zones) => set('deliveryZones', zones)} />
               </section>
 
               <section className="registration-detail-section">

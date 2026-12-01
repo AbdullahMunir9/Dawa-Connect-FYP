@@ -27,6 +27,12 @@ const pharmacyUserSchema = new mongoose.Schema({
   closingTime: { type: String },
   deliveryCharge: { type: Number },
   serviceRadiusKm: { type: Number },
+  deliveryZones: [{
+    _id: false,
+    upToKm: { type: Number, min: 0 },
+    deliveryFee: { type: Number, min: 0 },
+  }],
+  deliveryPricingVersion: { type: Number, default: 1 },
   latitude: { type: Number, min: -90, max: 90 },
   longitude: { type: Number, min: -180, max: 180 },
   location: {

@@ -200,7 +200,15 @@ export function PharmacyDrawer({ pharmacyId, onClose, onChanged }) {
                 {profile ? (
                   <KeyValue items={[
                     { label: "Display name", value: profile.name }, { label: "Storefront status", value: profile.status || "—" }, { label: "Hours", value: profile.hours || "—" }, { label: "Delivery type", value: profile.deliveryType || "—" },
-                    { label: "Delivery charge", value: formatMoney(profile.deliveryCharge) }, { label: "Delivery radius", value: profile.deliveryRadius != null ? `${profile.deliveryRadius} km` : "—" },
+                    {
+                      label: "Delivery zones",
+                      value: Array.isArray(profile.deliveryZones) && profile.deliveryZones.length
+                        ? profile.deliveryZones.map((zone, index, zones) => {
+                            const from = index === 0 ? 0 : zones[index - 1].upToKm;
+                            return `${from}–${zone.upToKm} km: ${formatMoney(zone.deliveryFee)}`;
+                          }).join(" · ")
+                        : `${profile.deliveryRadius ?? "—"} km: ${formatMoney(profile.deliveryCharge)}`,
+                    },
                     { label: "Profile updated", value: formatDateTime(profile.updatedAt) },
                   ]} />
                 ) : <p className="text-sm text-subtle">The pharmacy has not opened its app since registering, so no storefront profile exists yet.</p>}

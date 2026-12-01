@@ -45,6 +45,8 @@ export function errorMessage(error, fallback = "Something went wrong. Please try
 export const AdminAPI = {
   login: (email, password) => api.post("/admin/login", { email, password }).then((r) => r.data),
   signup: (payload) => api.post("/admin/signup", payload).then((r) => r.data),
+  forgotPassword: (email) => api.post("/admin/forgot-password", { email }).then((r) => r.data),
+  resetPassword: (payload) => api.post("/admin/reset-password", payload).then((r) => r.data),
   me: () => api.get("/admin/me").then((r) => r.data.admin),
   updateProfile: (name) => api.patch("/admin/profile", { name }).then((r) => r.data.admin),
   admins: () => api.get("/admin/all-admins").then((r) => r.data),

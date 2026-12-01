@@ -28,6 +28,18 @@ test('distance calculation is stable for nearby coordinates', () => {
   assert.equal(distance > 0.9 && distance < 1, true);
 });
 
+test('city opportunity uses the outermost configured delivery zone as the current radius', () => {
+  const report = buildCityOpportunity({
+    pharmacy: {
+      ...pharmacy,
+      deliveryRadius: 3,
+      deliveryZones: [{ upToKm: 4, deliveryFee: 50 }, { upToKm: 12, deliveryFee: 120 }],
+    },
+    orders: [],
+  });
+  assert.equal(report.currentRadiusKm, 12);
+});
+
 test('city opportunity publishes only privacy-safe aggregated zones', () => {
   const report = buildCityOpportunity({
     pharmacy,

@@ -27,7 +27,13 @@ export default function ProductPurchaseCard({ product }) {
       pharmacyName: product.pharmacyName,
       timing: product.timing,
       deliveryCharge: product.deliveryCharge,
+      deliveryRadius: product.deliveryRadius,
+      deliveryZones: product.deliveryZones,
+      deliveryPricingVersion: product.deliveryPricingVersion,
       deliveryType: product.deliveryType,
+      pharmacyLatitude: product.pharmacyLatitude,
+      pharmacyLongitude: product.pharmacyLongitude,
+      pharmacyIsOpen: product.pharmacyIsOpen,
     });
     setAdded(true);
   }

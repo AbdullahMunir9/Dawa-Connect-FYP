@@ -1,5 +1,6 @@
 import { distanceKm, validateCoordinates } from './healthcareGeo.mjs';
 import { PLATFORM_PROCESSING_FEE, processingFeeFor } from './pricing.mjs';
+import { normalizeDeliveryZones, outerDeliveryRadius, quoteDeliveryZone } from './deliveryPricing.mjs';
 
 export const SEARCH_PROCESSING_FEE = PLATFORM_PROCESSING_FEE;
 
@@ -23,7 +24,8 @@ export function assessPharmacyDelivery(pharmacy, destination) {
   }
 
   const pharmacyPoint = validateCoordinates(pharmacy?.latitude, pharmacy?.longitude);
-  const radius = amount(pharmacy?.deliveryRadius);
+  const deliveryZones = normalizeDeliveryZones(pharmacy);
+  const radius = outerDeliveryRadius(pharmacy);
   if (!pharmacyPoint || radius <= 0) {
     return {
       canDeliver: false,
@@ -52,11 +54,25 @@ export function assessPharmacyDelivery(pharmacy, destination) {
     };
   }
 
+  const matchedDeliveryZone = quoteDeliveryZone(pharmacy, distance);
+  if (!matchedDeliveryZone) {
+    return {
+      canDeliver: false,
+      deliveryStatus: 'outside-radius',
+      deliveryMessage: `Outside this pharmacy's ${radius.toLocaleString()} km delivery area`,
+      distanceKm: money(distance),
+      deliveryZones,
+    };
+  }
+
   return {
     canDeliver: true,
     deliveryStatus: 'delivers',
     deliveryMessage: 'Delivers to this location',
     distanceKm: money(distance),
+    deliveryCharge: matchedDeliveryZone.deliveryFee,
+    matchedDeliveryZone,
+    deliveryZones,
   };
 }
 

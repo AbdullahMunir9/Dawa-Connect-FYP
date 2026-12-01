@@ -17,6 +17,17 @@ test('classifies deliverable, closed, out-of-range and unlocated pharmacies', ()
   assert.equal(assessPharmacyDelivery({ deliveryRadius: 10, isOpen: true }, destination).deliveryStatus, 'location-unavailable');
 });
 
+test('selects the fee from the first cumulative delivery zone containing the customer', () => {
+  const zones = [
+    { upToKm: 1, deliveryFee: 40 },
+    { upToKm: 3, deliveryFee: 90 },
+  ];
+  const quoted = assessPharmacyDelivery({ ...pharmacy, deliveryZones: zones }, destination);
+  assert.equal(quoted.canDeliver, true);
+  assert.equal(quoted.deliveryCharge, 90);
+  assert.deepEqual(quoted.matchedDeliveryZone, { upToKm: 3, deliveryFee: 90, zoneIndex: 1 });
+});
+
 test('checkout estimate matches cart pricing for one product', () => {
   assert.deepEqual(checkoutEstimate({ price: 500, taxRate: 5, deliveryCharge: 80 }), {
     subtotal: 500,

@@ -11,7 +11,11 @@ if (!JWT_SECRET || JWT_SECRET.length < 32) {
 }
 
 export function signAdminToken(admin) {
-  return jwt.sign({ id: String(admin._id), role: admin.role }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+  return jwt.sign({
+    id: String(admin._id),
+    role: admin.role,
+    tokenVersion: Number(admin.tokenVersion || 0),
+  }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
 }
 
 export function adminView(admin) {
@@ -33,9 +37,12 @@ export async function requireAuth(req, res, next) {
   if (!token) return res.status(401).json({ message: 'Authentication required.' });
   try {
     const payload = jwt.verify(token, JWT_SECRET);
-    const admin = await Admin.findById(payload.id).select('-password').lean();
+    const admin = await Admin.findById(payload.id).select('-password +tokenVersion').lean();
     if (!admin) return res.status(401).json({ message: 'This admin account no longer exists.' });
     if (admin.status !== 'approved') return res.status(403).json({ message: 'Your account is pending approval.' });
+    if (Number(payload.tokenVersion || 0) !== Number(admin.tokenVersion || 0)) {
+      return res.status(401).json({ message: 'Your session is no longer valid. Please sign in again.' });
+    }
     req.admin = { ...adminView(admin), _id: admin._id };
     next();
   } catch (error) {

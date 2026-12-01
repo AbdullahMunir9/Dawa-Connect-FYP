@@ -18,7 +18,8 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "build:win": "electron-vite build && electron-builder --win",
-    "preview": "electron-vite preview"
+    "preview": "electron-vite preview",
+    "test:delivery": "node --test src/utils/deliveryPricing.test.mjs"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.0.0",

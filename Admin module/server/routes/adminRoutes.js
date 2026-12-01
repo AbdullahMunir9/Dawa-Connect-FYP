@@ -4,6 +4,7 @@ import Admin from '../models/Admin.js';
 import { requireAuth, requireSuperadmin, signAdminToken, adminView } from '../middleware/auth.js';
 import { recordAudit } from '../models/AuditLog.js';
 import { normalizeAdminProfileName } from '../services/adminProfile.js';
+import { adminPasswordResetService } from '../services/adminPasswordResetService.js';
 
 const router = express.Router();
 const strongPasswordRegex = /^(?=.*[A-Z])(?=.*[^A-Za-z0-9]).{8,}$/;
@@ -44,7 +45,7 @@ router.post('/login', async (req, res) => {
   try {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
-    const admin = await Admin.findOne({ email });
+    const admin = await Admin.findOne({ email }).select('+tokenVersion');
     // Same message for unknown email and wrong password.
     if (!admin) return res.status(400).json({ message: 'Invalid email or password' });
     const isMatch = await bcrypt.compare(password, admin.password);
@@ -54,6 +55,41 @@ router.post('/login', async (req, res) => {
     res.json({ token: signAdminToken(admin), admin: adminView(admin) });
   } catch (error) {
     res.status(500).json({ message: 'Sign in failed. Please try again.' });
+  }
+});
+
+// Self-service reset is available to every approved admin. The request route
+// intentionally returns the same message for unknown, pending and approved
+// addresses so it cannot be used to discover administrator accounts.
+router.post('/forgot-password', async (req, res) => {
+  try {
+    const result = await adminPasswordResetService.request(req.body?.email);
+    res.json(result);
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    res.status(status).json({
+      message: status >= 500 ? (error?.message || 'Password reset is temporarily unavailable.') : error.message,
+    });
+  }
+});
+
+router.post('/reset-password', async (req, res) => {
+  try {
+    const result = await adminPasswordResetService.reset(req.body);
+    await recordAudit({ admin: result.admin, ip: req.ip }, {
+      action: 'admin.password_reset',
+      targetType: 'admin',
+      targetId: result.admin.id,
+      targetLabel: result.admin.email,
+      summary: `${result.admin.name} reset their own password`,
+      meta: { selfService: true },
+    });
+    res.json({ ok: true, message: result.message });
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    res.status(status).json({
+      message: status >= 500 ? 'Password reset is temporarily unavailable. Please try again.' : error.message,
+    });
   }
 });
 

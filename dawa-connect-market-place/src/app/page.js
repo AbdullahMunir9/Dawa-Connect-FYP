@@ -138,6 +138,9 @@ export default function Home() {
       cartItemId: `${product.pharmacyId}-${product.id}`, id: product.id, productId: product.id, name: product.name, price: product.price, quantity: 1,
       image: product.image, category: product.category, pharmacyId: product.pharmacyId, pharmacyName: product.pharmacyName, timing: product.timing,
       deliveryCharge: product.deliveryCharge, deliveryType: product.deliveryType,
+      deliveryRadius: product.deliveryRadius, deliveryZones: product.deliveryZones,
+      deliveryPricingVersion: product.deliveryPricingVersion,
+      pharmacyLatitude: product.pharmacyLatitude, pharmacyLongitude: product.pharmacyLongitude, pharmacyIsOpen: product.pharmacyIsOpen,
     });
     setAddedId(product.id);
     setTimeout(() => setAddedId((current) => (current === product.id ? null : current)), 1600);

@@ -30,3 +30,36 @@ test("accepts only a non-empty single-pharmacy checkout", () => {
   assert.equal(assertSinglePharmacyItems(items.filter((item) => item.pharmacyId === "p1")), "p1");
   assert.equal(assertSinglePharmacyItems([]), null);
 });
+
+test("uses the matching delivery zone for a selected destination", () => {
+  const zonedItems = [{
+    cartItemId: "zone-item",
+    pharmacyId: "zoned-pharmacy",
+    pharmacyName: "Zoned",
+    price: 100,
+    quantity: 1,
+    deliveryCharge: 40,
+    deliveryRadius: 10,
+    deliveryZones: [{ upToKm: 2, deliveryFee: 40 }, { upToKm: 10, deliveryFee: 120 }],
+    pharmacyLatitude: 31.5204,
+    pharmacyLongitude: 74.3587,
+    pharmacyIsOpen: true,
+  }];
+  const cart = groupCartItemsByPharmacy(zonedItems, { latitude: 31.5204, longitude: 74.4287 })[0];
+  assert.equal(cart.deliveryAssessment.canDeliver, true);
+  assert.equal(cart.deliveryFee, 120);
+  assert.equal(cart.total, 229);
+});
+
+test("marks a destination outside all zones as unavailable without showing a false fee", () => {
+  const zonedItems = [{
+    cartItemId: "far-item", pharmacyId: "p", price: 100, quantity: 1,
+    deliveryCharge: 40, deliveryRadius: 2,
+    deliveryZones: [{ upToKm: 2, deliveryFee: 40 }],
+    pharmacyLatitude: 31.5204, pharmacyLongitude: 74.3587, pharmacyIsOpen: true,
+  }];
+  const cart = groupCartItemsByPharmacy(zonedItems, { latitude: 31.5204, longitude: 75 })[0];
+  assert.equal(cart.canCheckout, false);
+  assert.equal(cart.deliveryFee, 0);
+  assert.equal(cart.deliveryAssessment.deliveryStatus, "outside-radius");
+});

@@ -86,6 +86,10 @@ function buildPharmacyView(user, profile, productCount = 0, ratingSummary) {
     isOpen: String(operationalStatus).toLowerCase() === "open",
     deliveryCharge: Number(profile?.deliveryCharge ?? user.deliveryCharge ?? 0),
     deliveryRadius: Number(profile?.deliveryRadius ?? user.serviceRadiusKm ?? 0),
+    deliveryZones: Array.isArray(profile?.deliveryZones) && profile.deliveryZones.length
+      ? profile.deliveryZones
+      : (Array.isArray(user.deliveryZones) ? user.deliveryZones : []),
+    deliveryPricingVersion: Number(profile?.deliveryPricingVersion ?? user.deliveryPricingVersion ?? 1),
     deliveryType: profile?.deliveryType || "Self Delivery",
     rating,
     reviewCount,
@@ -128,6 +132,8 @@ function buildProductView(product, pharmacy) {
     pharmacyLongitude: pharmacy.longitude,
     pharmacyIsOpen: pharmacy.isOpen,
     deliveryRadius: pharmacy.deliveryRadius,
+    deliveryZones: pharmacy.deliveryZones,
+    deliveryPricingVersion: pharmacy.deliveryPricingVersion,
     timing: pharmacy.timing,
     deliveryAvailable: pharmacy.isOpen,
     deliveryCharge: pharmacy.deliveryCharge,
@@ -339,6 +345,8 @@ export async function searchPharmacyCatalog({
         latitude: product.pharmacyLatitude,
         longitude: product.pharmacyLongitude,
         deliveryRadius: product.deliveryRadius,
+        deliveryZones: product.deliveryZones,
+        deliveryCharge: product.deliveryCharge,
         isOpen: product.pharmacyIsOpen,
       }, destination),
     }));

@@ -65,7 +65,14 @@ export default function PharmacyProductsGrid({ pharmacy }) {
                       pharmacyName: pharmacy.name,
                       timing: pharmacy.timing,
                       deliveryCharge: product.deliveryCharge,
+                      deliveryRadius: product.deliveryRadius ?? pharmacy.deliveryRadius,
+                      deliveryZones: product.deliveryZones ?? pharmacy.deliveryZones,
+                      deliveryPricingVersion:
+                        product.deliveryPricingVersion ?? pharmacy.deliveryPricingVersion,
                       deliveryType: product.deliveryType,
+                      pharmacyLatitude: product.pharmacyLatitude ?? pharmacy.latitude,
+                      pharmacyLongitude: product.pharmacyLongitude ?? pharmacy.longitude,
+                      pharmacyIsOpen: product.pharmacyIsOpen ?? pharmacy.isOpen,
                     })
                   }
                   className={`${

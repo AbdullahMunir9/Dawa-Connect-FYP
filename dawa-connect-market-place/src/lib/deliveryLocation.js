@@ -1,4 +1,5 @@
 export const DELIVERY_LOCATION_STORAGE_KEY = 'dawaconnect_delivery_location';
+export const DELIVERY_LOCATION_CHANGED_EVENT = 'dawaconnect:delivery-location-changed';
 
 export function normalizeDeliveryLocation(value) {
   const latitude = Number(value?.latitude);
@@ -33,6 +34,7 @@ export function saveDeliveryLocation(value) {
   if (typeof window !== 'undefined') {
     if (normalized) localStorage.setItem(DELIVERY_LOCATION_STORAGE_KEY, JSON.stringify(normalized));
     else localStorage.removeItem(DELIVERY_LOCATION_STORAGE_KEY);
+    window.dispatchEvent(new CustomEvent(DELIVERY_LOCATION_CHANGED_EVENT, { detail: normalized }));
   }
   return normalized;
 }

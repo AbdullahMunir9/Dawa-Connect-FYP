@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { CheckCircle2, ShoppingCart } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { groupCartItemsByPharmacy } from "@/lib/cartGroups.mjs";
+import { DELIVERY_LOCATION_CHANGED_EVENT, readDeliveryLocation } from "@/lib/deliveryLocation";
 
 const CartContext = createContext(null);
 const CART_STORAGE_KEY = "dawaconnect_cart_items";
@@ -31,6 +32,7 @@ export function CartProvider({ children }) {
   const [items, setItems] = useState([]);
   const [isReady, setIsReady] = useState(false);
   const [cartNoticeVisible, setCartNoticeVisible] = useState(false);
+  const [deliveryLocation, setDeliveryLocation] = useState(null);
   const skipNextSyncRef = useRef(false);
   const prevUserIdRef = useRef(undefined);
   const itemsRef = useRef([]);
@@ -43,6 +45,13 @@ export function CartProvider({ children }) {
 
   useEffect(() => () => {
     if (cartNoticeTimerRef.current) clearTimeout(cartNoticeTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    setDeliveryLocation(readDeliveryLocation());
+    const handleLocation = (event) => setDeliveryLocation(event.detail || readDeliveryLocation());
+    window.addEventListener(DELIVERY_LOCATION_CHANGED_EVENT, handleLocation);
+    return () => window.removeEventListener(DELIVERY_LOCATION_CHANGED_EVENT, handleLocation);
   }, []);
 
   useEffect(() => {
@@ -177,7 +186,7 @@ export function CartProvider({ children }) {
   };
 
   const totalItems = useMemo(() => items.reduce((sum, item) => sum + item.quantity, 0), [items]);
-  const pharmacyCarts = useMemo(() => groupCartItemsByPharmacy(items), [items]);
+  const pharmacyCarts = useMemo(() => groupCartItemsByPharmacy(items, deliveryLocation), [items, deliveryLocation]);
 
   const value = useMemo(
     () => ({ items, pharmacyCarts, isReady, addToCart, updateQuantity, removeFromCart, clearCart, clearPharmacyCart, totalItems }),

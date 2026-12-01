@@ -1,10 +1,11 @@
 import { PLATFORM_PROCESSING_FEE, processingFeeFor } from "./pricing.mjs";
+import { assessPharmacyDelivery } from "./deliveryRanking.mjs";
 
 function amount(value) {
   return Math.max(0, Number(value) || 0);
 }
 
-export function groupCartItemsByPharmacy(items) {
+export function groupCartItemsByPharmacy(items, destination = null) {
   const groups = new Map();
 
   for (const item of Array.isArray(items) ? items : []) {
@@ -29,7 +30,18 @@ export function groupCartItemsByPharmacy(items) {
       (sum, item) => sum + amount(item.price) * Math.max(1, Number(item.quantity) || 1),
       0,
     );
-    const deliveryFee = amount(group.items[0]?.deliveryCharge);
+    const firstItem = group.items[0];
+    const assessment = destination ? assessPharmacyDelivery({
+      latitude: firstItem?.pharmacyLatitude,
+      longitude: firstItem?.pharmacyLongitude,
+      deliveryRadius: firstItem?.deliveryRadius,
+      deliveryZones: firstItem?.deliveryZones,
+      deliveryCharge: firstItem?.deliveryCharge,
+      isOpen: firstItem?.pharmacyIsOpen !== false,
+    }, destination) : null;
+    const deliveryFee = assessment
+      ? (assessment.canDeliver ? amount(assessment.deliveryCharge) : 0)
+      : amount(firstItem?.deliveryCharge);
     const processingFee = processingFeeFor(subtotal);
 
     return {
@@ -37,15 +49,17 @@ export function groupCartItemsByPharmacy(items) {
       itemCount,
       subtotal,
       deliveryFee,
+      deliveryAssessment: assessment,
+      canCheckout: assessment ? assessment.canDeliver : true,
       processingFee,
       total: subtotal + deliveryFee + processingFee,
     };
   });
 }
 
-export function getPharmacyCart(items, pharmacyId) {
+export function getPharmacyCart(items, pharmacyId, destination = null) {
   const key = String(pharmacyId || "").trim();
-  return groupCartItemsByPharmacy(items).find((group) => group.pharmacyId === key) || null;
+  return groupCartItemsByPharmacy(items, destination).find((group) => group.pharmacyId === key) || null;
 }
 
 export function assertSinglePharmacyItems(items) {
