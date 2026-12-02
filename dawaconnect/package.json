@@ -1,6 +1,6 @@
 {
   "name": "dawaconnect",
-  "version": "11.0.0",
+  "version": "12.0.0",
   "description": "DawaConnect - Pharmacy Management Module (FYP)",
   "main": "out/main/main.js",
   "private": true,
@@ -31,7 +31,7 @@
   "build": {
     "appId": "com.dawaconnect.desktop",
     "productName": "DawaConnect",
-    "artifactName": "DawaConnect 11.0.${ext}",
+    "artifactName": "DawaConnect 12.0.${ext}",
     "files": [
       "out/**",
       "package.json"
